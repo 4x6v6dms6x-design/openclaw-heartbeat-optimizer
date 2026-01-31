@@ -13,15 +13,38 @@ class HeartbeatOptimizer {
     this.urgentInterval = 300000;   // 5 minutes
     this.cheapModel = "google/gemini-2.5-flash-lite";
     this.smartModel = "google/gemini-3-flash-preview";
+    
+    // New: Caching layer to avoid repeated processing of same messages
+    this.cacheFile = path.join(process.cwd(), '.msg_cache.json');
+    this.processedIds = this.loadCache();
+  }
+
+  loadCache() {
+    if (fs.existsSync(this.cacheFile)) {
+      return JSON.parse(fs.readFileSync(this.cacheFile, 'utf8'));
+    }
+    return [];
+  }
+
+  saveCache() {
+    fs.writeFileSync(this.cacheFile, JSON.stringify(this.processedIds.slice(-100)));
   }
 
   /**
-   * Analyze the last 5 messages for urgency
+   * Analyze only NEW messages for urgency
    */
   async checkUrgency(messages) {
-    const urgentKeywords = ['error', 'urgent', 'fail', 'stop', 'help', 'critical'];
-    const text = messages.map(m => m.text.toLowerCase()).join(' ');
+    const newMessages = messages.filter(m => !this.processedIds.includes(m.id));
     
+    if (newMessages.length === 0) return false;
+
+    const urgentKeywords = ['error', 'urgent', 'fail', 'stop', 'help', 'critical'];
+    const text = newMessages.map(m => m.text.toLowerCase()).join(' ');
+    
+    // Add to cache
+    newMessages.forEach(m => this.processedIds.push(m.id));
+    this.saveCache();
+
     const isUrgent = urgentKeywords.some(word => text.includes(word));
     return isUrgent;
   }
